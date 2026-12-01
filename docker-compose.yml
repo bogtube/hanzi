@@ -1,0 +1,23 @@
+# 汉字 Chinesisch-Lern-App
+services:
+  hanzi:
+    build: .
+    image: hanzi:latest
+    container_name: hanzi
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      - TZ=Europe/Berlin
+      - HANZI_DATA=/data
+      - HOME=/tmp
+      - OLLAMA=${OLLAMA:-http://host.docker.internal:11434}   # optional, nur für KI-Funktionen
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8095:8095"
+    volumes:
+      - ./app.py:/app/app.py:ro
+      - ./hanzi.py:/app/hanzi.py:ro
+      - ./lernen.py:/app/lernen.py:ro
+      - ./static:/app/static:ro
+      - ./data:/data

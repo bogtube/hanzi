@@ -1,0 +1,3 @@
+{"name": "汉字 Chinesisch", "short_name": "汉字", "start_url": "/", "display": "standalone",
+ "background_color": "#222222", "theme_color": "#222222",
+ "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}

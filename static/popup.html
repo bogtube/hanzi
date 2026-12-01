@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hanzi-Popup</title>
+<style>
+  /* Farben wie dwm config.h */
+  :root { --g1:#222222; --g2:#444444; --g3:#bbbbbb; --g4:#eeeeee; --sel:#DD7230;
+          --mono:"JetBrainsMono Nerd Font Mono","JetBrains Mono",Consolas,"DejaVu Sans Mono",monospace;
+          --cjk:"Noto Sans CJK SC","Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--g1); color:var(--g3); font:13px var(--mono); }
+  body.popup { overflow:hidden; }
+  #win { border:1px solid var(--sel); background:var(--g1); }
+  body:not(.popup) #win { max-width:460px; margin:24px auto; }
+  body.popup #win { min-height:100vh; }
+  .bar { display:flex; border-bottom:1px solid var(--g2); white-space:nowrap; }
+  .tag { background:var(--sel); color:var(--g4); padding:2px 8px; font-family:var(--cjk); }
+  .titel { padding:2px 8px; flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .k { padding:2px 8px; cursor:pointer; user-select:none; color:var(--g3); background:none; border:0; font:inherit; }
+  .k:hover, .k:focus-visible { background:var(--sel); color:var(--g4); outline:none; }
+  #body { padding:12px 20px; text-align:center; }
+  .hz { font:80px/1.15 var(--cjk); color:var(--g4); }
+  .hz2 { font:56px/1.2 var(--cjk); color:var(--g4); }
+  .de-gross { font-size:20px; color:var(--g4); margin:4px 0 10px; }
+  .py { font-size:22px; color:var(--sel); margin-top:4px; }
+  .de { font-size:12px; margin-top:2px; }
+  .zeile { display:flex; align-items:center; border:1px solid var(--g2); }
+  .zeile:focus-within { border-color:var(--sel); }
+  .zeile span { color:var(--sel); padding:0 2px 0 8px; font-size:16px; }
+  input { flex:1; min-width:0; background:var(--g1); color:var(--g4); border:0; outline:none;
+          font:20px var(--cjk); padding:4px 6px; }
+  .erg { display:inline-block; margin-top:10px; padding:1px 8px; font-size:12px; }
+  .richtig { background:var(--sel); color:var(--g4); } .ton { background:var(--g3); color:var(--g1); }
+  .falsch { background:var(--g2); color:var(--g4); }
+  .fuss { display:flex; flex-wrap:wrap; align-items:center; padding:0 12px 8px; }
+  .paare { display:grid; grid-template-columns:2fr 3fr; gap:6px 10px; }
+  .paare .k { border:1px solid var(--g2); padding:6px 8px; min-height:40px; font-size:14px; }
+  .paare .k.l { font:24px var(--cjk); color:var(--g4); }
+  .paare .k.p { color:var(--sel); font-size:16px; }
+  .paare .k.an { background:var(--sel); color:var(--g4); border-color:var(--sel); }
+  .paare .k.nein { background:#c25450; color:var(--g4); }
+  .paare .k:disabled { opacity:.4; border-color:var(--sel); background:none; cursor:default; }
+  .hint { margin-left:auto; color:var(--g2); font-size:11px; padding:2px 4px; }
+</style>
+</head>
+<body>
+<div id="win">
+  <div class="bar"><span class="tag">汉字</span><span class="titel" id="titel"></span>
+    <button class="k" id="zu" title="esc">x</button></div>
+  <div id="body"></div>
+  <div class="fuss" id="fuss"></div>
+</div>
+<audio id="audio"></audio>
+<script src="/zeichen.js"></script>
+<script>
+const P = new URLSearchParams(location.search);
+const POPUP = P.get("popup") === "1", MODUS = P.get("modus") || "";
+if (POPUP) document.body.classList.add("popup");
+const $ = id => document.getElementById(id);
+let v = null, keys = {}, zuTimer = null;
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function knopf(text, taste, fn) { const b = el("button", "k", text); b.onclick = fn; keys[taste] = fn; $("fuss").append(b); }
+function hint(t) { $("fuss").append(el("span", "hint", t)); }
+function schliessen() { if (POPUP) window.close(); else neu(); }
+function aktiv() { // jede Interaktion verlängert die Lebenszeit des Popups
+  if (!POPUP) return; clearTimeout(zuTimer); zuTimer = setTimeout(() => window.close(), 120000);
+}
+function anhoeren() { if (v.audio) { const a = $("audio"); a.src = "/audio/" + encodeURIComponent(v.audio); a.play(); } }
+function mitte(w, h) { // Fenster auf Größe w×h bringen und in die Bildschirmmitte setzen
+  try { window.resizeTo(w, h); window.moveTo(Math.round(screen.availLeft + (screen.availWidth - w) / 2), Math.round(screen.availTop + (screen.availHeight - h) / 2)); } catch (e) {}
+}
+function groesse() { // Edge-App-Fenster: an Inhalt anpassen, mittig
+  if (!POPUP) return;
+  const w = 400, h = $("win").scrollHeight + (window.outerHeight - window.innerHeight) + 2;
+  mitte(w, h);
+}
+
+function loesung(mitZeichen) {
+  const b = $("body");
+  if (mitZeichen) b.append(el("div", "hz2", v.hanzi));
+  b.append(el("div", "py", v.pinyin));
+  if (v.de) b.append(el("div", "de", v.de));
+  knopf("♪ anhören", "p", anhoeren);
+}
+
+async function zuordnen() {
+  const a = await (await fetch("/api/aufgabe?typ=zuordnen&n=4" + (P.get("kurs") ? "&kurs=" + P.get("kurs") : ""))).json();
+  if (a.fehler) return false;
+  $("titel").textContent = "was gehört zusammen? " + (a.richtung === "pinyin" ? "→ pinyin" : "→ deutsch");
+  const n = a.paare.length, fehler = new Set(), box = el("div", "paare"), info = el("div", "de", "\u00a0");
+  let offen = n, gew = null;
+  const L = a.paare.map(p => el("button", "k l", p.hanzi));
+  const R = a.rechts.map(t => el("button", "k" + (a.richtung === "pinyin" ? " p" : ""), t));
+  const links = i => { aktiv(); if (L[i].disabled) return; if (gew !== null) L[gew].classList.remove("an"); gew = gew === i ? null : i; if (gew !== null) L[i].classList.add("an"); };
+  const rechts = j => {
+    aktiv(); if (R[j].disabled || gew === null) return;
+    const i = gew, p = a.paare[i];
+    if (a.rechts[j] !== p.ziel) { fehler.add(i); R[j].classList.add("nein"); setTimeout(() => R[j].classList.remove("nein"), 400); return; }
+    gew = null; offen--; L[i].classList.remove("an"); L[i].disabled = R[j].disabled = true;
+    info.textContent = p.hanzi + "  " + p.pinyin + (p.de ? "  ·  " + p.de : "");
+    if (p.audio) { v = p; anhoeren(); }
+    fetch("/api/ergebnis", { method: "POST", body: JSON.stringify({ id: p.vok_id, richtig: !fehler.has(i) }) });
+    if (!offen) {
+      $("body").append(el("div", "erg " + (fehler.size ? "falsch" : "richtig"), fehler.size ? (n - fehler.size) + "/" + n + " auf anhieb" : "alle auf anhieb"));
+      $("fuss").innerHTML = ""; keys = {}; knopf("w weiter", "w", neu); keys["Enter"] = neu; hint("enter esc"); groesse();
+    }
+  };
+  for (let k = 0; k < n; k++) { L[k].onclick = () => links(k); R[k].onclick = () => rechts(k); box.append(L[k], R[k]); keys[String(k + 1)] = () => gew === null ? links(k) : rechts(k); }
+  $("body").append(box, info); hint("1–" + n + " links, dann 1–" + n + " rechts  esc");
+  groesse();
+  return true;
+}
+
+async function neu() {
+  aktiv(); keys = {};
+  $("body").innerHTML = ""; $("fuss").innerHTML = "";
+  if (MODUS === "zuordnen" || (!MODUS && Math.random() < 1 / 3)) { if (await zuordnen()) return; }
+  v = await (await fetch("/api/vokabel?modus=" + (MODUS === "zuordnen" ? "" : MODUS) + (P.get("kurs") ? "&kurs=" + P.get("kurs") : ""))).json();
+  if (v.fehler) { $("body").textContent = "Noch keine Vokabeln auf dem Server."; return; }
+  const b = $("body");
+  if (v.modus === "zeichen") {
+    $("titel").textContent = "was heißt das?";
+    b.append(el("div", "hz", v.hanzi));
+    knopf("lösung", " ", aufdecken); hint("space esc · klick 字 = mehr");
+  } else {
+    $("titel").textContent = "schreib auf chinesisch";
+    b.append(el("div", "de-gross", v.de));
+    const z = el("div", "zeile"), inp = el("input"); inp.autocomplete = "off"; inp.id = "eingabe";
+    z.append(el("span", "", ">"), inp); b.append(z);
+    hint("ni3hao3 / nǐhǎo / 你好  enter");
+    inp.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); pruefen(inp.value); }
+    });
+    setTimeout(() => inp.focus(), 30);
+  }
+  groesse();
+}
+
+function aufdecken() {
+  aktiv(); keys = {}; $("fuss").innerHTML = "";
+  loesung(false);
+  const bew = ok => fetch("/api/ergebnis", { method: "POST", body: JSON.stringify({ hanzi: v.hanzi, richtig: ok }) }).then(neu);
+  knopf("y wusste ich", "y", () => bew(true));
+  knopf("n nicht gewusst", "n", () => bew(false));
+  keys["w"] = neu; hint("p y n w esc");
+  groesse();
+}
+
+async function pruefen(antwort) {
+  aktiv();
+  const inp = $("eingabe"); inp.disabled = true;
+  const r = (await (await fetch("/api/pruefen", { method: "POST", body: JSON.stringify({ hanzi: v.hanzi, antwort }) })).json()).ergebnis;
+  const t = { richtig: "richtig", ton: "fast – töne prüfen", falsch: "falsch" }[r];
+  $("body").append(el("div", "erg " + r, t)); $("fuss").innerHTML = ""; keys = {};
+  loesung(true);
+  knopf("w weiter", "w", neu); keys["Enter"] = neu; hint("p enter esc");
+  groesse();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && !e.target.disabled && e.key !== "Escape") return;
+  if (e.key === "Escape") return schliessen();
+  const fn = keys[e.key]; if (fn) { e.preventDefault(); fn(); }
+});
+$("zu").onclick = schliessen;
+// Klick aufs Zeichen -> Details; Popup-Fenster wird dafür größer und danach wieder klein
+ZeichenInfo.klickbar("#body .hz, #body .hz2");
+ZeichenInfo.beiAenderung = offen => {
+  if (!POPUP) return;
+  if (!offen) { aktiv(); return groesse(); }
+  clearTimeout(zuTimer);
+  const w = Math.min(620, screen.availWidth - 20), h = Math.min(900, screen.availHeight - 20);
+  mitte(w, h);
+};
+if (!POPUP) $("zu").style.display = "none";
+neu();
+</script>
+</body>
+</html>
