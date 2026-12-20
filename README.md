@@ -2,11 +2,21 @@
 
 Mein eigener Vokabel- und Übungstrainer für Chinesisch. Ich hab ihn gebaut, weil mir Anki allein nicht gereicht hat: Er soll Vokabeln aus meinen Hausaufgaben übernehmen, die Aussprache abspielen und gezielt Töne, Schreiben und Grammatik üben.
 
-| Üben | Vokabeln |
-| --- | --- |
-| ![Übungsansicht](docs/ueben.png) | ![Vokabelliste](docs/vokabeln.png) |
+![Hanzi auf Breitbild-Monitor, iPad und Handy](docs/geraete.png)
 
-*Screenshots mit Demo-Vokabeln.*
+**Auf dem Handy**
+
+| Blitz-Modus | Schreiben | Statistik | Vokabeln |
+| --- | --- | --- | --- |
+| ![Blitz-Modus](docs/handy-blitz.png) | ![Strichfolge schreiben](docs/handy-schreiben.png) | ![Statistik](docs/handy-stats.png) | ![Vokabelliste](docs/handy-vokabeln.png) |
+
+**Auf iPad und Desktop**
+
+| iPad: Strichfolge | Desktop: Vokabeln |
+| --- | --- |
+| ![Schreiben auf dem iPad](docs/ipad-schreiben.png) | ![Vokabeln am Desktop](docs/desktop-vokabeln.png) |
+
+*Alle Bilder mit Demo-Vokabeln und erfundenen Lernzahlen.*
 
 ## Funktionen
 
